@@ -23,7 +23,7 @@ module.exports = {
       env: {
         AW_DAEMON: 'http://127.0.0.1:3931',
         AW_PHONE_PORT: '3932',
-        AW_PHONE_BIND: '0.0.0.0',
+        AW_PHONE_BIND: '127.0.0.1',
         AW_PHONE_TOKEN: 'replace-with-a-long-random-token',
         AW_PHONE_AGENT: 'jarvis',
         AW_PHONE_HOME: '/Users/you/.aw-phone',

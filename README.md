@@ -2,6 +2,8 @@
 
 JARVIS 手机 App 的后端：一份**本机手机网关**，一份**远端 lan-agent**。两端都不依赖 dashboard-hub。
 
+相关仓库：[jarvis-phone](https://github.com/stunfollow/jarvis-phone)（手机端 App）· [jarvis-watch](https://github.com/stunfollow/jarvis-watch)（手表端 App）· [Jarvis-mac](https://github.com/stunfollow/Jarvis-mac)（macOS 桌面版）
+
 - 手机连本机（my-pc）：`jarvis-phone` → `phone-gateway` → 本机 Workbench daemon → 本机 Agent
 - 手机连远端（host-a）：`jarvis-phone` → **直连 host-a 的 lan-agent**（不经 my-pc；my-pc 关机不影响）
 - PC Workbench 连远端：Workbench daemon → host-a 的 lan-agent（控制器 `/prompt` 旧契约）
@@ -61,7 +63,7 @@ cp config/lan-agent.example.json ~/.jarvis-lan/config.json
 
 - `this_host_id` 是 Hub 名（如 `host-a`），手机/PC 都按它区分机器。
 - `advertise_url` 必须是控制器和手机都能访问到的地址（局域网 IP 或 Tailscale IP）。
-- `bind` 要允许手机直连：`0.0.0.0` 或具体网卡地址。
+- `bind` 示例默认为 `127.0.0.1`（仅本机）；手机直连要改成 `0.0.0.0` 或具体网卡 / Tailscale IP。只绑定局域网 / Tailscale，不要暴露到公网。
 - `data_dir` 默认 `~/.jarvis-lan`，会话、Agent、事件、日志都放这里。
 - `phone_token` 为空时，所有 `/agent/*` 手机接口都会 401。
 
@@ -121,6 +123,7 @@ node bin/aw-lan-agent.js \
 ```bash
 cp config/local-hub.example.json ~/.jarvis-local/config.json
 # 填 phone_token（64 位 hex）、advertise_url、默认 Agent
+# 手机直连时把 bind 改成 0.0.0.0 或本机 Tailscale IP（示例默认 127.0.0.1 仅本机可访问）
 node tools/import-agents.js --from ~/.myagents --to ~/.jarvis-local
 node bin/aw-lan-agent.js --config ~/.jarvis-local/config.json
 ```
@@ -227,14 +230,17 @@ node bin/phone-gateway.mjs
 - 手机：Agent 列表、话题 CRUD、SSE 发消息、停止、压缩、运行时切换、终端 + WS、文件工作区、原生会话列表/恢复、审批
 - 控制器：`/api/lan/register`、`/api/lan/heartbeat`、`/prompt`（SSE）、`/stop`、`/approval`、`/cleanup`、`/health`
 
-`/health` 不需要鉴权，只返回状态和 features，不放 token / 路径。
+`/health` 不需要鉴权，只返回状态、features 与计数，不放 token / 路径 / worker 明细；只有带 `controller_token` 的控制器请求才附带 `workers`（`session_id`、`pid` 等，用于等待 worker 退出）。
 
 ---
 
 ## 6. 安全
 
-- 两个入口两套 token，都是 Bearer，`timingSafeEqual` 比较。
-- 远端默认明文 HTTP。请只绑定局域网 / Tailscale，不要把端口直接暴露到公网；需要公网时在前面加 TLS 反代。
+- **token 等同远程执行权限**：持有 `phone_token` 或 `controller_token` 即可让 Agent 在本机执行命令、读写文件。只放在局域网 / Tailscale，不要暴露到公网；token 使用长随机串，疑似泄露立即更换。
+- 两个入口两套 token，都是 Bearer，`timingSafeEqual` 比较（手机入口 `lan/phone-api.js`，控制器入口 `bin/aw-lan-agent.js`）。
+- 示例配置两处 `bind` 都是 `127.0.0.1`；手机直连时才改成 `0.0.0.0` 或本机 Tailscale IP（`phone-gateway` 默认 `127.0.0.1`，`aw-lan-agent` 未配置 `bind` 时默认 `0.0.0.0`，请显式写 `bind`）。
+- 默认明文 HTTP。请只绑定局域网 / Tailscale，不要把端口直接暴露到公网；需要公网时在前面加 TLS 反代。
+- 终端 WebSocket 支持 `Authorization: Bearer` 与 `?token=` 两种方式：优先用 header；客户端不便设置 header 时用 query，注意 query 可能被反向代理 / 网关写进访问日志，反代日志请脱敏或关闭。
 - `data_dir` 里有完整对话和 Agent 配置，按私密数据处理。
 - 仓库不提交任何 token、`config.json`、`data/`、日志。
 

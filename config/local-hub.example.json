@@ -1,6 +1,6 @@
 {
   "listen_port": 3933,
-  "bind": "0.0.0.0",
+  "bind": "127.0.0.1",
   "advertise_url": "http://<本机 Tailscale IP>:3933",
   "this_host_id": "my-pc",
   "display_name": "my-pc",

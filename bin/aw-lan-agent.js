@@ -11,6 +11,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const http = require('http');
+const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
 // 配置来源优先级:命令行参数 > 脚本同目录 config.json > ~/.myagents/lan-agent-config.json > 默认值
@@ -781,10 +782,17 @@ function mapToControllerEvent(ev, sessionId) {
 }
 
 // ── HTTP 服务 ──
+// 常数时间 token 比较：长度不等直接 false，避免字符逐个比较导致时序泄露
+function tokenEquals(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  const ab = Buffer.from(a);
+  const bb = Buffer.from(b);
+  return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
 function authorized(req) {
   const auth = (req.headers['authorization'] || '');
   const token = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  return !!CONFIG.controller_token && token === CONFIG.controller_token;
+  return tokenEquals(token, CONFIG.controller_token);
 }
 const server = http.createServer(async (req, res) => {
   try {
@@ -810,21 +818,25 @@ const server = http.createServer(async (req, res) => {
         idle_seconds: Math.round((now - e.lastActivity) / 1000),
         started_at: new Date(e.startedAt).toISOString(),
       }));
-      res.writeHead(200, { 'content-type': 'application/json' });
-      return res.end(JSON.stringify({
+      const payload = {
         ok: true,
         status: 'healthy',
         service: 'lan-agent',
         host: CONFIG.this_host_id,
-        pid: process.pid,
         uptime_seconds: Math.round(process.uptime()),
         sessions: workers.size,
-        idle_timeout_seconds: Math.round(IDLE_TIMEOUT_MS / 1000),
-        workers: detail,
         features: { phone_api: true, sessions_v2: true, terminal_ws: true, approvals: true },
         agents: core.store.listAgents().filter((a) => a && a.enabled !== false).length,
         chat_workers: core.supervisor.workers.size,
-      }));
+      };
+      // 未鉴权只返回状态与计数；worker 明细（session_id / pid）仅带 controller_token 的控制器可查
+      if (authorized(req)) {
+        payload.pid = process.pid;
+        payload.idle_timeout_seconds = Math.round(IDLE_TIMEOUT_MS / 1000);
+        payload.workers = detail;
+      }
+      res.writeHead(200, { 'content-type': 'application/json' });
+      return res.end(JSON.stringify(payload));
     }
     if (req.method === 'POST' && req.url === '/cleanup') {
       if (!authorized(req)) {

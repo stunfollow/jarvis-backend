@@ -1,6 +1,6 @@
 {
   "listen_port": 7791,
-  "bind": "0.0.0.0",
+  "bind": "127.0.0.1",
   "data_dir": "~/.jarvis-lan",
   "controller_url": "http://100.x.x.x:7778",
   "controller_token": "<与 Workbench daemon 的 LAN token 一致>",

@@ -56,7 +56,7 @@ lan-agent 和本机 phone-gateway 对手机暴露同一套接口。手机 App �
 ]
 ```
 
-原生会话标题（Claude `custom-title` / `agent-name`）会覆盖本地标题；标题语义见 `jarvis-phone/WORKBENCH-PATCH.md`。
+原生会话标题（Claude `custom-title` / `agent-name`）会覆盖本地标题。
 
 ### `POST /agent/conversations`
 
