@@ -1,11 +1,11 @@
-# Phone Hub API (`/agent/*`)
+# 手机 Hub API（`/agent/*`）
 
-`aw-lan-agent` provides the following endpoints to the phone; the mobile App does not distinguish local / remote.
+`aw-lan-agent` 对手机提供以下接口；手机 App 不区分本机 / 远端。
 
-- Base URL: `http://<host>:<port>`
-- Authentication: `Authorization: Bearer <phone_token>`; WebSocket can use `?token=<phone_token>`
-- All responses are JSON; SSE endpoints use `text/event-stream`
-- `GET /health` requires no authentication
+- 基础地址：`http://<host>:<port>`
+- 鉴权：`Authorization: Bearer <phone_token>`；WebSocket 可用 `?token=<phone_token>`
+- 所有响应 JSON；SSE 接口为 `text/event-stream`
+- `GET /health` 不需要鉴权
 
 ---
 
@@ -29,21 +29,21 @@
 }
 ```
 
-`resolveAgent` supports matching any of `id`, `workbench_id`, `phone_id`, `display_name`, `name`, `aliases`.
+`resolveAgent` 支持 `id`、`workbench_id`、`phone_id`、`display_name`、`name`、`aliases` 任一匹配。
 
 ---
 
-## Conversations
+## 话题
 
 ### `GET /agent/conversations`
 
-Returns an array, sorted by `updated_at` descending:
+返回数组，按 `updated_at` 倒序：
 
 ```json
 [
   {
     "id": "talk-2026-11-25-151511-867",
-    "title": "MBP · Example conversation",
+    "title": "MBP · 示例话题",
     "agentId": "host-a.Jarvis",
     "agentName": "host-a.Jarvis",
     "updatedAt": "2026-11-25T07:15:11.000Z",
@@ -56,35 +56,35 @@ Returns an array, sorted by `updated_at` descending:
 ]
 ```
 
-Native session titles (Claude `custom-title` / `agent-name`) override the local title.
+原生会话标题（Claude `custom-title` / `agent-name`）会覆盖本地标题。
 
 ### `POST /agent/conversations`
 
 ```json
-{ "title": "optional", "agentId": "host-a.Jarvis", "mode": "auto" }
+{ "title": "可选", "agentId": "host-a.Jarvis", "mode": "auto" }
 ```
 
-Returns the newly created conversation object. If `agentId` is omitted, `default_agent_id` is used.
+返回新建的话题对象。`agentId` 省略时用 `default_agent_id`。
 
 ### `GET /agent/conversations/:id`
 
-Returns a single conversation; it first hydrates the native transcript.
+返回单个话题；会先 hydrate 原生 transcript。
 
 ### `PATCH /agent/conversations/:id`
 
 ```json
-{ "title": "New title", "mode": "manual", "effort": "high" }
+{ "title": "新标题", "mode": "manual", "effort": "high" }
 ```
 
-`title` goes through `renameChatSession`; `mode` / `effort` etc. are written directly to the conversation. Returns `{ "ok": true }`.
+`title` 走 `renameChatSession`；`mode` / `effort` 等直接写到话题。返回 `{ "ok": true }`。
 
 ### `DELETE /agent/conversations/:id`
 
-Stops generation, stops the terminal, and deletes the conversation. Returns `{ "ok": true }`.
+停止生成、停止终端、删除话题。返回 `{ "ok": true }`。
 
 ---
 
-## Messages
+## 消息
 
 ### `GET /agent/conversations/:id/messages`
 
@@ -92,44 +92,44 @@ Stops generation, stops the terminal, and deletes the conversation. Returns `{ "
 { "messages": [ { "role": "user", "content": "..." }, { "role": "assistant", "content": "...", "tools": [] } ] }
 ```
 
-### `POST /agent/conversations/:id/messages` (SSE)
+### `POST /agent/conversations/:id/messages`（SSE）
 
-Request:
+请求：
 
 ```json
-{ "text": "Hello", "mode": "manual", "effort": "medium" }
+{ "text": "你好", "mode": "manual", "effort": "medium" }
 ```
 
-`mode`: `manual` / `auto` / `full`; if omitted, the conversation or Agent default is used.
+`mode`：`manual` / `auto` / `full`；省略时用话题或 Agent 的默认值。
 
-Response events:
+响应事件：
 
-| event | data | Description |
+| event | data | 说明 |
 | --- | --- | --- |
-| `delta` | `{ "text": "chunk" }` | Token-level delta |
-| `tool` | `{ "name": "Bash", "detail": "{...}" }` | Tool call |
-| `approval` | Approval object (see below) | Approval required in manual mode |
-| `approval_done` | `{ "id", "decision", "ok" }` | Approval result |
-| `done` | `{}` | End of this round |
-| `error` | `{ "message": "..." }` | This round failed |
+| `delta` | `{ "text": "片段" }` | token 级增量 |
+| `tool` | `{ "name": "Bash", "detail": "{...}" }` | 工具调用 |
+| `approval` | 审批对象（见下） | 手动模式下需要批准 |
+| `approval_done` | `{ "id", "decision", "ok" }` | 审批结果 |
+| `done` | `{}` | 本轮结束 |
+| `error` | `{ "message": "..." }` | 本轮失败 |
 
-Notes:
+补充：
 
-- When the phone file workspace is configured and the inbox has files, the server prepends a section describing the file paths to the prompt.
-- Disconnecting the phone's SSE does not abort the remote Agent; call `/stop` to stop it.
-- Timeout is 180 seconds.
+- 已配置手机文件工作区且 inbox 有文件时，服务端会在 prompt 前面加一段文件路径说明。
+- 手机断开 SSE 不会中止远端 Agent；要停止请调 `/stop`。
+- 超时 180 秒。
 
 ---
 
-## Control
+## 控制
 
 ### `POST /agent/conversations/:id/stop`
 
-Stops the current generation, keeping the conversation. `{ "ok": true }`.
+停止当前生成，保留话题。`{ "ok": true }`。
 
 ### `POST /agent/conversations/:id/compact`
 
-Runs `/compact`. Returns 409 on failure.
+执行 `/compact`。失败返回 409。
 
 ### `POST /agent/conversations/:id/switch-runtime`
 
@@ -137,11 +137,11 @@ Runs `/compact`. Returns 409 on failure.
 { "runtime": "structured" }
 ```
 
-`structured` (chat) or `terminal` (TUI).
+`structured`（聊天）或 `terminal`（TUI）。
 
 ---
 
-## Terminal
+## 终端
 
 ### `GET /agent/conversations/:id/terminal`
 
@@ -149,7 +149,7 @@ Runs `/compact`. Returns 409 on failure.
 { "terminal": { "id": "t1", "...": "..." }, "info": { "finished_ms": null } }
 ```
 
-`info` may be `null`; a non-empty `finished_ms` means it has ended.
+`info` 可能为 `null`；`finished_ms` 非空表示已结束。
 
 ### `POST /agent/conversations/:id/terminal`
 
@@ -157,21 +157,21 @@ Runs `/compact`. Returns 409 on failure.
 { "cols": 100, "rows": 32 }
 ```
 
-Starts the terminal and returns the terminal object.
+启动终端，返回终端对象。
 
 ### `POST /agent/conversations/:id/terminal/kill`
 
-Ends the terminal.
+结束终端。
 
 ### WebSocket `GET /agent/conversations/:id/terminal/ws?cols=100&rows=32&token=...`
 
-Upgrades to a terminal WebSocket; for the binary frame protocol, see `lib/terminal-ws.js`.
+升级为终端 WebSocket；二进制帧协议见 `lib/terminal-ws.js`。
 
 ---
 
-## File workspace
+## 文件工作区
 
-Per-conversation directories: `<phone_home>/<talkId>/inbox` and `outbox`.
+每个话题目录：`<phone_home>/<talkId>/inbox` 和 `outbox`。
 
 ### `GET /agent/conversations/:id/files`
 
@@ -185,19 +185,19 @@ Per-conversation directories: `<phone_home>/<talkId>/inbox` and `outbox`.
 { "name": "a.txt", "data": "<base64>", "scope": "inbox" }
 ```
 
-Returns `{ name, size, path }`. File names are sanitized with basename and invalid character cleanup.
+返回 `{ name, size, path }`。文件名会做 basename 和非法字符清理。
 
 ### `GET /agent/conversations/:id/files/:scope/:name`
 
-Returns base64: `{ name, size, data }`.
+返回 base64：`{ name, size, data }`。
 
 ### `DELETE /agent/conversations/:id/files/:scope/:name`
 
-Deletes the file.
+删除文件。
 
 ---
 
-## Native sessions
+## 原生会话
 
 ### `GET /agent/sessions?agentId=host-a.Jarvis&limit=300`
 
@@ -205,19 +205,19 @@ Deletes the file.
 { "sessions": [ { "id": "ab6b...", "title": "...", "updated_at": "...", "source": "claude" } ] }
 ```
 
-The Claude title prefers the last `custom-title` / `agent-name` at the end of the transcript, falling back to the first user message.
+Claude 标题优先取 transcript 末尾 `custom-title` / `agent-name`，没有才用第一条用户消息。
 
 ### `POST /agent/sessions/resume`
 
 ```json
-{ "sessionId": "ab6b...", "agentId": "host-a.Jarvis", "title": "optional" }
+{ "sessionId": "ab6b...", "agentId": "host-a.Jarvis", "title": "可选" }
 ```
 
-If a conversation for the same native session already exists, it is returned directly; otherwise a new conversation is created and bound to `agent_session_id`.
+已有同原生会话的话题则直接返回；否则新建话题并绑定 `agent_session_id`。
 
 ---
 
-## Approvals
+## 审批
 
 ### `GET /agent/approvals?sessionId=<id>`
 
@@ -225,7 +225,7 @@ If a conversation for the same native session already exists, it is returned dir
 {
   "approvals": [
     {
-      "id": "talk-...:request-id",
+      "id": "talk-...:请求id",
       "sessionId": "talk-...",
       "agentId": "host-a.Jarvis",
       "kind": "command",
@@ -245,13 +245,13 @@ If a conversation for the same native session already exists, it is returned dir
 { "decision": "accept" }
 ```
 
-`decision`: `accept` / `acceptForSession` / `decline` / `cancel`.
+`decision`：`accept` / `acceptForSession` / `decline` / `cancel`。
 
-Returns `{ ok, sessionId }`; returns 404 if the approval does not exist.
+返回 `{ ok, sessionId }`；审批不存在返回 404。
 
 ---
 
-## Health
+## 健康
 
 ### `GET /health`
 

@@ -1,5 +1,5 @@
-// pm2 example: runs the aw-lan-agent Hub.
-// Copy to ecosystem.config.cjs and adjust paths for your machine; do not commit real tokens.
+// pm2 示例：跑 aw-lan-agent Hub。
+// 复制为 ecosystem.config.cjs 后按本机路径修改；不要提交真实 token。
 module.exports = {
   apps: [
     {

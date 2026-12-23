@@ -1,49 +1,49 @@
-# Test Record
+# 测试记录
 
-Date: 2026-11-25
-Environment: macOS, Node v22.21, Claude Code 2.1.329
-Method: Local loopback (lan-agent listening on 127.0.0.1:3941, registered to a local test controller on 3931)
-Test data: `/tmp/jarvis-lan-test` (not in the repository)
+日期：2026-11-25
+环境：macOS，Node v22.21，Claude Code 2.1.329
+方式：本机回环（lan-agent 监听 127.0.0.1:3941，注册到本机测试控制器 3931）
+测试数据：`/tmp/jarvis-lan-test`（不在仓库内）
 
-> This round did not include real-device / cross-machine tests; before going live, run through `docs/TESTING.md` again on host-a.
+> 本轮没有跨真机/跨机器测试；正式上线前需要在 host-a 上按 `docs/TESTING.md` 再跑一遍。
 
 ---
 
-## Passing items
+## 通过项
 
-### 1. Registration / heartbeat
+### 1. 注册 / 心跳
 
-- `POST /api/lan/register` with `features` + `agents` succeeds
-- `heartbeat` every 10 seconds succeeds
-- The controller test fork can see `TestLan`'s remote registration
+- `POST /api/lan/register` 带 `features` + `agents` 成功
+- 每 10 秒 `heartbeat` 成功
+- 控制器测试 fork 能看到 `TestLan` 的远端注册
 
-### 2. Phone API
+### 2. 手机 API
 
-- `GET /agent/agents` returns `Test.Jarvis`
-- `POST /agent/conversations` creates `talk-2026-11-25-155138-541`
-- `POST /agent/conversations/:id/messages` streams back:
-  - `delta` token by token: `PH` `ONE` `-` `RE` `GR` `ESSION` `-` `OK`
+- `GET /agent/agents` 返回 `Test.Jarvis`
+- `POST /agent/conversations` 新建 `talk-2026-11-25-155138-541`
+- `POST /agent/conversations/:id/messages` 流式返回：
+  - `delta` 逐 token：`PH` `ONE` `-` `RE` `GR` `ESSION` `-` `OK`
   - `done`
-- `GET /agent/conversations/:id/messages` can read the full history
-- History is preserved after refresh (messages are materialized from events)
+- `GET /agent/conversations/:id/messages` 能读到完整历史
+- 刷新后历史不丢（消息由事件物化）
 
-### 3. Native sessions
+### 3. 原生会话
 
-- `GET /agent/sessions` lists Claude sessions in the `/tmp` working directory
-  - Before the fix, it was empty due to the `/tmp` → `/private/tmp` symlink; works normally after adding the realpath fallback
-- `POST /agent/sessions/resume` returns the existing conversation without creating a duplicate
+- `GET /agent/sessions` 能列出 `/tmp` 工作目录的 Claude 会话
+  - 修复前因 `/tmp` → `/private/tmp` 软链为空；增加 realpath 兜底后正常
+- `POST /agent/sessions/resume` 返回已存在话题，不重复建
 
-### 4. Terminal
+### 4. 终端
 
-- `POST /agent/conversations/:id/terminal` starts `t1`
-- `GET .../terminal` returns terminal + info
-- WebSocket connects to the terminal and receives initial output (measured 1294 bytes)
+- `POST /agent/conversations/:id/terminal` 启动 `t1`
+- `GET .../terminal` 返回 terminal + info
+- WebSocket 连接终端，收到初始输出（实测 1294 字节）
 
-### 5. Phone manual mode approval
+### 5. 手机手动模式审批
 
-Flow: send "Use bash to run touch /tmp/approve-lan-test, then reply only MANUAL-OK", `mode=manual`.
+流程：发送“用 bash 执行 touch /tmp/approve-lan-test，然后只回复 MANUAL-OK”，`mode=manual`。
 
-Result:
+结果：
 
 ```
 APPROVAL {"id":"talk-...:08af...","kind":"command","summary":"touch /tmp/approve-lan-test",...}
@@ -52,75 +52,76 @@ SSE: tool → approval → approval_done → delta MAN UAL - OK → done
 FILE /tmp/approve-lan-test = true
 ```
 
-Notes:
+说明：
 
-- Before the fix, `--permission-mode default` was treated as auto-approve in Claude Code 2.1, so approvals never appeared.
-- After changing to `--permission-mode manual`, `control_request` is properly converted to `approval`, and the tool executes after phone approval.
+- 修复前 `--permission-mode default` 在 Claude Code 2.1 被当成自动放行，审批永远不出现。
+- 改成 `--permission-mode manual` 后，`control_request` 正常转成 `approval`，手机批准后工具执行。
 
-### 6. Controller legacy endpoint `/prompt`
+### 6. 控制器旧接口 `/prompt`
 
-- New session `ctrl-1795593253`: received `worker_dispatched` → `system/init` →
+- 新会话 `ctrl-1795593253`：收到 `worker_dispatched` → `system/init` →
   `chat_message CTRL-OK` → `chat_finished`
-- Long conversation reuses the same worker normally
-- Framework loaded successfully from `data_dir/frameworks`
+- 长会话复用同一 worker 正常
+- framework 从 `data_dir/frameworks` 读取成功
 
-### 7. Controller manual approval
+### 7. 控制器手动审批
 
-- `mode=manual` triggers `approval_requested`
-- `POST /approval` approves using `request_id`
-- Tool executes, returning `chat_message CTRL-MANUAL-OK` + `chat_finished`
-- `/tmp/ctrl-manual-probe` file is created
+- `mode=manual` 触发 `approval_requested`
+- `POST /approval` 用 `request_id` 批准
+- 工具执行，返回 `chat_message CTRL-MANUAL-OK` + `chat_finished`
+- `/tmp/ctrl-manual-probe` 文件生成
 
-### 8. Mode switching
+### 8. 模式切换
 
-- Switching the same phone conversation from `auto` to `manual`: logs show
-  `--permission-mode manual --permission-prompt-tool stdio --resume <id>`, indicating the worker has restarted
-- Switching back to `auto`: `--permission-mode bypassPermissions`
+- 同一手机话题从 `auto` 切 `manual`：日志出现
+  `--permission-mode manual --permission-prompt-tool stdio --resume <id>`，说明 worker 已重启
+- 切换回 `auto`：`--permission-mode bypassPermissions`
 
 ### 9. `npm run check`
 
 ```bash
 node --check bin/aw-lan-agent.js
+node --check bin/phone-gateway.mjs
 node --check lan/phone-api.js
 node --check lan/core-host.js
 node --check lan/sessions.js
 node --check lan/files.js
 ```
 
-All pass.
+全部通过。
 
 ---
 
-## Not covered / pending real-device verification
+## 未覆盖 / 待真机验证
 
-- host-a real machine: cross-machine registration, heartbeat, direct phone connection, Tailscale latency
-- Actual mobile App connection to lan-agent (this round only tested HTTP/SSE/WS contracts)
-- Interactive input over the terminal WebSocket, window resize
-- Remote path for Codex Agents
-- Reconnect after disconnection, session recovery after daemon restart or lan-agent restart
-- PC and phone operating the same remote conversation at the same time (currently starts two workers; see README known limitations)
+- host-a 实机：跨机器注册、心跳、手机直连、Tailscale 延迟
+- 手机 App 实际连接 lan-agent（本轮只测 HTTP/SSE/WS 契约）
+- 终端 WebSocket 交互输入、窗口尺寸变化
+- Codex Agent 的远端路径
+- 断线重连、daemon 重启、lan-agent 重启后的会话恢复
+- PC 与手机同时操作同一远端话题（当前会起两个 worker，见 README 已知限制）
 
 ---
 
-## Retest commands (abridged)
+## 复测命令（简版）
 
 ```bash
-# 1. Start
+# 1. 启动
 node bin/aw-lan-agent.js --config ~/.jarvis-lan/config.json
 
-# 2. Health
+# 2. 健康
 curl -s http://127.0.0.1:7791/health | jq .
 
-# 3. Phone Agent
+# 3. 手机 Agent
 curl -s -H "Authorization: Bearer $PHONE_TOKEN" http://127.0.0.1:7791/agent/agents | jq .
 
-# 4. Phone streaming
+# 4. 手机流式
 curl -sN -H "Authorization: Bearer $PHONE_TOKEN" -H 'content-type: application/json' \
-  -d '{"text":"Reply only LAN-OK"}' \
+  -d '{"text":"只回复 LAN-OK"}' \
   http://127.0.0.1:7791/agent/conversations/<id>/messages
 
-# 5. Controller legacy endpoint
+# 5. 控制器旧接口
 curl -sN -H "Authorization: Bearer $CONTROLLER_TOKEN" -H 'content-type: application/json' \
-  -d '{"session_id":"ctrl-test","text":"Reply only PC-OK","framework":"claude-code","cwd":"/path"}' \
+  -d '{"session_id":"ctrl-test","text":"只回复 PC-OK","framework":"claude-code","cwd":"/path"}' \
   http://127.0.0.1:7791/prompt
 ```
