@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 'use strict';
-// 把 Workbench 数据目录里的本机 Agent 导入 jarvis-backend 的 data_dir/agents。
+// 把旧数据目录里的本机 Agent 配置导入 jarvis-backend 的 data_dir/agents。
 // 只导入本机 Agent：remote 有值、enabled=false 的跳过。
-// 用法: node tools/import-agents.js --from ~/.myagents --to ~/.jarvis-local
+// 用法: node tools/import-agents.js --from <旧数据目录> --to ~/.jarvis-local
 
 const fs = require('fs');
 const os = require('os');
@@ -26,7 +26,11 @@ function parseArgv() {
 }
 
 const cli = parseArgv();
-const from = expandHome(cli.from || '~/.myagents');
+if (!cli.from) {
+  console.error('用法: node tools/import-agents.js --from <旧数据目录> --to ~/.jarvis-local');
+  process.exit(1);
+}
+const from = expandHome(cli.from);
 const to = expandHome(cli.to || '~/.jarvis-local');
 const outDir = path.join(to, 'agents');
 fs.mkdirSync(outDir, { recursive: true });

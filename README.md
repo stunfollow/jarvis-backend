@@ -1,14 +1,12 @@
 # jarvis-backend
 
-JARVIS 手机 App 的后端：一份**本机手机网关**，一份**远端 lan-agent**。两端都不依赖 dashboard-hub。
+JARVIS 手机 App 的后端 Hub：一个 Node.js 服务 `aw-lan-agent`，对手机提供 `/agent/*` 接口（Agent 列表、话题、SSE 流式对话、审批、文件工作区、终端等）。
+
+- **本机 Hub（推荐）**：直接跑在电脑上，手机通过局域网或 Tailscale 连过来
+- **远端 Hub**：跑在常开的服务器上，手机直连，不需要经过本机中转
+- 两种用法是同一份代码，只是配置不同；也可以选择把 Hub 注册到电脑端控制器（见第 4 节，可选）
 
 相关仓库：[jarvis-phone](https://github.com/stunfollow/jarvis-phone)（手机端 App）· [jarvis-watch](https://github.com/stunfollow/jarvis-watch)（手表端 App）· [Jarvis-mac](https://github.com/stunfollow/Jarvis-mac)（macOS 桌面版）
-
-- 手机连本机（my-pc）：`jarvis-phone` → `phone-gateway` → 本机 Workbench daemon → 本机 Agent
-- 手机连远端（host-a）：`jarvis-phone` → **直连 host-a 的 lan-agent**（不经 my-pc；my-pc 关机不影响）
-- PC Workbench 连远端：Workbench daemon → host-a 的 lan-agent（控制器 `/prompt` 旧契约）
-
-远端 lan-agent 自带 Workbench v4.5.21 的核心（会话库、Supervisor、终端、原生会话），因此远端只需要一个 pm2 进程：**不装 Workbench App，不跑 daemon，不跑 dashboard-hub**。
 
 ---
 
@@ -17,66 +15,57 @@ JARVIS 手机 App 的后端：一份**本机手机网关**，一份**远端 lan-
 ```
 jarvis-backend/
   bin/
-    aw-lan-agent.js          远端服务：控制器 API + 手机 Hub API + Workbench 核心
-    phone-gateway.mjs        本机服务：把本机 daemon 适配成手机 Hub API
+    aw-lan-agent.js          Hub 服务：手机 API（/agent/*）+ 可选控制器 API
   lan/
-    core-host.js             初始化 Workbench 核心（只加载需要的 lib）
+    core-host.js             初始化核心（只加载需要的 lib）
     phone-api.js             手机 API 实现（/agent/*）
     sessions.js              Agent / 话题 / 消息映射
     files.js                 手机文件工作区
-  lib/                       Workbench v4.5.21 核心副本（含少量 JARVIS 补丁）
+  lib/                       会话库、Supervisor、Provider、终端等核心实现
   seed/frameworks/           首次启动时复制到 data_dir/frameworks 的框架模板
   config/                    配置与 pm2 示例
-  docs/                      接口、补丁、交接、测试文档
+  docs/                      接口、测试等文档
 ```
 
-`lib/` 的上游是 Workbench v4.5.21（commit `d7cdb42`）。对上游的改动全部记录在
-[`docs/CORE-PATCHES.md`](docs/CORE-PATCHES.md)。
+`lib/` 的来源与许可说明见第 9 节。
 
 ---
 
-## 2. 远端部署（host-a 这类 24h 机器）
+## 2. 快速上手（本机 Hub，从零到手机连上）
 
 ### 2.1 准备
 
 - Node.js >= 20
-- 已安装并能命令行运行 `claude`（Claude Code >= 2.1）
-- 选一个端口，例如 `7791`
-- 准备两个 token：
-  - `controller_token`：与 Workbench daemon 的 LAN token 相同（用于 PC 注册/转发）
-  - `phone_token`：手机 App 给这个 Hub 配的 Token（独立，不要复用）
+- 已安装并能命令行运行 `claude`（Claude Code >= 2.1），且已登录
+- 选一个端口，例如 `3933`
+- 生成一个手机 Token：`openssl rand -hex 32`
 
-### 2.2 配置
+### 2.2 安装与配置
 
 ```bash
-git clone <repo> jarvis-backend
+git clone https://github.com/stunfollow/jarvis-backend.git
 cd jarvis-backend
 npm ci
 
-mkdir -p ~/.jarvis-lan
-cp config/lan-agent.example.json ~/.jarvis-lan/config.json
-# 编辑 ~/.jarvis-lan/config.json：controller_url、controller_token、phone_token、
-# this_host_id、advertise_url、listen_port、default_agent_id
+mkdir -p ~/.jarvis-local ~/.jarvis-local/agents
+cp config/local-hub.example.json ~/.jarvis-local/config.json
 ```
 
-关键点：
+编辑 `~/.jarvis-local/config.json`：
 
-- `this_host_id` 是 Hub 名（如 `host-a`），手机/PC 都按它区分机器。
-- `advertise_url` 必须是控制器和手机都能访问到的地址（局域网 IP 或 Tailscale IP）。
-- `bind` 示例默认为 `127.0.0.1`（仅本机）；手机直连要改成 `0.0.0.0` 或具体网卡 / Tailscale IP。只绑定局域网 / Tailscale，不要暴露到公网。
-- `data_dir` 默认 `~/.jarvis-lan`，会话、Agent、事件、日志都放这里。
-- `phone_token` 为空时，所有 `/agent/*` 手机接口都会 401。
+- `phone_token`：填上面生成的 Token（为空时所有 `/agent/*` 接口都会 401）
+- `bind`：手机要直连时改成 `0.0.0.0` 或本机 Tailscale IP（示例默认 `127.0.0.1` 仅本机可访问）
+- `advertise_url`：手机能访问到的地址，如 `http://<本机 Tailscale IP>:3933` 或 `http://<局域网 IP>:3933`
+- `this_host_id` / `display_name`：Hub 的机器名，手机按它区分不同机器
+- `default_agent_id`：默认 Agent 的 `id`，示例里是 `jarvis`
 
-### 2.3 Agent 配置
-
-首次启动会把 `seed/frameworks/*.json` 复制到 `~/.jarvis-lan/frameworks/`。Agent 需要自己放：
+在 `~/.jarvis-local/agents/` 下创建一个 Agent 配置文件，例如 `~/.jarvis-local/agents/jarvis.json`：
 
 ```json
-// ~/.jarvis-lan/agents/host-a.Jarvis.json
 {
   "schema_version": 1,
-  "id": "host-a.Jarvis",
-  "display_name": "host-a.Jarvis",
+  "id": "jarvis",
+  "display_name": "jarvis",
   "icon": "robot",
   "framework": "claude-code",
   "cwd": "/Users/you/work",
@@ -84,26 +73,80 @@ cp config/lan-agent.example.json ~/.jarvis-lan/config.json
   "enabled": true,
   "source": "local",
   "mode": "auto",
-  "effort": "medium",
-  "aliases": ["m1-jarvis"]
+  "effort": "medium"
 }
 ```
 
-`id` 不必带点；示例中的 `host-a.Jarvis` 可按需替换。手机按 `display_name` 显示，PC 注册时上报同一个 Agent。
+字段说明：
 
-### 2.4 启动（pm2）
+- `id` 必须与配置里的 `default_agent_id` 一致，或者手机端在 Agent 列表里选择
+- `framework`：`claude-code` 或 `codex`（首次启动会把 `seed/frameworks/*.json` 复制到 `data_dir/frameworks/`）
+- `cwd`：Agent 执行命令和读写文件的默认工作目录，按自己机器改
+
+### 2.3 启动
 
 ```bash
-npm ci
-node bin/aw-lan-agent.js --config ~/.jarvis-lan/config.json   # 先前台跑一遍看日志
+# 先前台跑一遍看日志
+node bin/aw-lan-agent.js --config ~/.jarvis-local/config.json
 ```
 
-确认 `curl http://127.0.0.1:7791/health` 返回 `features.phone_api=true`，再交给 pm2：
+另开终端确认：
 
 ```bash
-pm2 start config/ecosystem.config.example.cjs --only aw-lan-agent
+curl http://127.0.0.1:3933/health
+# 返回里应有 "features":{"phone_api":true,...}
+```
+
+交给 pm2：
+
+```bash
+cp config/ecosystem.config.example.cjs ~/.jarvis-local/ecosystem.config.cjs
+# 按本机路径修改 cwd / args
+pm2 start ~/.jarvis-local/ecosystem.config.cjs --only aw-lan-agent
 pm2 save
 ```
+
+### 2.4 手机连接
+
+手机 App 里添加 Hub：地址填 `http://<本机IP>:3933`，Token 填 `phone_token`。手动刷新后应能看到 Agent 列表并正常对话。
+
+- 不注册控制器、不发心跳，只监听本机端口、提供 `/agent/*` 与 `/health`
+- 实测（macOS，2026-12-05）：空闲 ~79MB、聊天中 ~115MB；SSE `delta`/`done`、消息落库正常
+
+---
+
+## 3. 远端 Hub（常开服务器）
+
+和本机 Hub 同一份代码。差别只是部署在 24h 在线的机器上，手机直连它（不经本机中转，本机关机也不影响）。
+
+```bash
+git clone https://github.com/stunfollow/jarvis-backend.git
+cd jarvis-backend
+npm ci
+
+mkdir -p ~/.jarvis-lan ~/.jarvis-lan/agents
+cp config/local-hub.example.json ~/.jarvis-lan/config.json
+# 编辑 ~/.jarvis-lan/config.json：phone_token、bind、advertise_url、
+# this_host_id、display_name、default_agent_id
+# 同样按 2.2 在 ~/.jarvis-lan/agents/ 下创建 Agent 配置
+node bin/aw-lan-agent.js --config ~/.jarvis-lan/config.json
+```
+
+确认 `curl http://127.0.0.1:3933/health` 返回 `features.phone_api=true`。手机 Hub 填 `http://<远端IP>:3933` + `phone_token`。
+
+安全提醒：只绑定局域网 / Tailscale，不要直接暴露到公网；见第 7 节。
+
+---
+
+## 4. 可选：注册到控制器
+
+如果电脑端有控制器程序，可以让 Hub 启动时主动注册过去，走控制器的 `/prompt`、`/stop`、`/approval` 等接口（契约见 [`docs/CONTROLLER-API.md`](docs/CONTROLLER-API.md)）。不需要这一项时留空 `controller_url` 即可，不影响手机使用。
+
+在配置里补充：
+
+- `controller_url`：控制器地址，如 `http://100.x.x.x:7778`
+- `controller_token`：与控制器约定的 Bearer Token
+- `advertise_url`：控制器和手机都能访问到的地址
 
 也可以用命令行参数覆盖配置：
 
@@ -116,84 +159,22 @@ node bin/aw-lan-agent.js \
 
 ---
 
-## 3. 本机 Hub 模式（推荐，不依赖 Workbench）
-
-手机只认 Hub，不关心机器远近。本机也可以直接跑 `aw-lan-agent`，**不配 controller** 即为纯手机 Hub：
-
-```bash
-cp config/local-hub.example.json ~/.jarvis-local/config.json
-# 填 phone_token（64 位 hex）、advertise_url、默认 Agent
-# 手机直连时把 bind 改成 0.0.0.0 或本机 Tailscale IP（示例默认 127.0.0.1 仅本机可访问）
-node tools/import-agents.js --from ~/.myagents --to ~/.jarvis-local
-node bin/aw-lan-agent.js --config ~/.jarvis-local/config.json
-```
-
-- 不注册 controller、不发心跳，只开 `/agent/*` + `/health`
-- 手机 Hub 填 `http://<本机IP>:3933` + `phone_token`
-- 和远端 `aw-lan-agent` 是同一份代码，只是配置不同
-- `tools/import-agents.js` 会导入 Workbench 里的本机 Agent（跳过 remote / disabled）
-- 实测（macOS，2026-12-05）：空闲 ~79MB、聊天中 ~115MB；SSE `delta`/`done`、消息落库正常
-
-pm2 托管示例：
-
-```js
-// ~/.jarvis-local/ecosystem.config.js
-module.exports = { apps: [{
-  name: 'jarvis-hub-local',
-  script: '/path/to/jarvis-backend/bin/aw-lan-agent.js',
-  args: '--config /Users/you/.jarvis-local/config.json',
-  cwd: '/path/to/jarvis-backend',
-  env: { PATH: '/usr/local/bin:' + process.env.PATH, AW_HC_BIN: '/Users/you/.local/bin/herdr-core' },
-  autorestart: true,
-  max_memory_restart: '500M'
-}]};
-```
-
-## 3.1 本机网关部署（旧方案：代理 Workbench daemon）
-
-
-本机网关只代理本机 daemon，不转发远端：
-
-```bash
-cp config/phone-gateway.env.example ~/.jarvis-phone-gateway.env
-# 填 AW_PHONE_TOKEN，按需改 AW_PHONE_BIND / AW_PHONE_AGENT
-set -a; . ~/.jarvis-phone-gateway.env; set +a
-node bin/phone-gateway.mjs
-```
-
-或把 `bin/phone-gateway.mjs` 加进 pm2（见 `config/ecosystem.config.example.cjs`）。
-
-手机 App 里本机 Hub 填 `http://<本机IP>:3932` + `AW_PHONE_TOKEN`；远端 Hub 填 `http://<远端IP>:7791` + `phone_token`。两个 Hub 的 token 可以不同，App 侧各自保存。
-
-环境变量：
-
-| 变量 | 默认 | 说明 |
-| --- | --- | --- |
-| `AW_DAEMON` | `http://127.0.0.1:3931` | 本机 Workbench daemon |
-| `AW_PHONE_PORT` | `3932` | 网关监听端口 |
-| `AW_PHONE_BIND` | `127.0.0.1` | 手机访问改成 `0.0.0.0` 或 Tailscale IP |
-| `AW_PHONE_TOKEN` | 必填 | 手机 Bearer Token |
-| `AW_PHONE_AGENT` | `jarvis` | 默认 Agent |
-| `AW_PHONE_HOME` | `~/.aw-phone` | 手机文件工作区 |
-
----
-
-## 4. lan-agent 配置参考
+## 5. 配置参考
 
 配置文件查找顺序：
 
 1. `--config <path>`
 2. `AW_LAN_AGENT_CONFIG`
 3. `bin/config.json`
-4. `~/.myagents/lan-agent-config.json`
+4. `~/.jarvis-lan/config.json`
 
 | 字段 | 默认 | 说明 |
 | --- | --- | --- |
 | `listen_port` | `8789` | HTTP / SSE / 终端 WS 端口 |
-| `bind` | `0.0.0.0` | 监听地址 |
-| `data_dir` | `~/.jarvis-lan` | Workbench 核心数据目录 |
-| `controller_url` | 必填 | Workbench daemon 地址 |
-| `controller_token` | 必填 | 控制器 Bearer Token |
+| `bind` | `0.0.0.0` | 监听地址；建议显式写，不要直接暴露公网 |
+| `data_dir` | `~/.jarvis-lan` | 数据目录（Agent、会话、事件、日志） |
+| `controller_url` | 空 | 控制器地址；留空则按纯手机 Hub 运行 |
+| `controller_token` | 空 | 控制器 Bearer Token |
 | `this_host_id` | `display_name` 或主机名 | Hub 名，注册用；不要写 `host_id` |
 | `display_name` | 同 `this_host_id` | 展示名 |
 | `advertise_url` | `http://<hostname>:<port>` | 控制器/手机可达地址 |
@@ -201,7 +182,7 @@ node bin/phone-gateway.mjs
 | `phone_token` | 空 | 手机 API Bearer Token；空则全部 401 |
 | `phone_home` | `<data_dir>/phone-files` | 手机文件工作区 |
 | `default_agent_id` | 空 | 手机请求未带 Agent 时使用 |
-| `idle_timeout_ms` | 30 分钟 | 旧控制器 worker 空闲清理 |
+| `idle_timeout_ms` | 30 分钟 | 空闲 worker 清理 |
 | `daily_cleanup_hour` / `daily_cleanup_minute` | 5:00 | 每日清理时间 |
 
 运行期文件：
@@ -218,12 +199,12 @@ node bin/phone-gateway.mjs
 
 ---
 
-## 5. 接口
+## 6. 接口
 
-手机 API（`/agent/*`，Bearer = `phone_token`）与控制器 API 的完整契约见：
+接口契约见：
 
-- [`docs/PHONE-API.md`](docs/PHONE-API.md)
-- [`docs/CONTROLLER-API.md`](docs/CONTROLLER-API.md)
+- [`docs/PHONE-API.md`](docs/PHONE-API.md)（手机 API，Bearer = `phone_token`）
+- [`docs/CONTROLLER-API.md`](docs/CONTROLLER-API.md)（控制器 API，Bearer = `controller_token`，可选）
 
 简要：
 
@@ -234,25 +215,15 @@ node bin/phone-gateway.mjs
 
 ---
 
-## 6. 安全
+## 7. 安全
 
 - **token 等同远程执行权限**：持有 `phone_token` 或 `controller_token` 即可让 Agent 在本机执行命令、读写文件。只放在局域网 / Tailscale，不要暴露到公网；token 使用长随机串，疑似泄露立即更换。
 - 两个入口两套 token，都是 Bearer，`timingSafeEqual` 比较（手机入口 `lan/phone-api.js`，控制器入口 `bin/aw-lan-agent.js`）。
-- 示例配置两处 `bind` 都是 `127.0.0.1`；手机直连时才改成 `0.0.0.0` 或本机 Tailscale IP（`phone-gateway` 默认 `127.0.0.1`，`aw-lan-agent` 未配置 `bind` 时默认 `0.0.0.0`，请显式写 `bind`）。
+- 示例配置 `bind` 是 `127.0.0.1`；手机直连时才改成 `0.0.0.0` 或本机 Tailscale IP。`aw-lan-agent` 未配置 `bind` 时默认 `0.0.0.0`，请显式写 `bind`。
 - 默认明文 HTTP。请只绑定局域网 / Tailscale，不要把端口直接暴露到公网；需要公网时在前面加 TLS 反代。
 - 终端 WebSocket 支持 `Authorization: Bearer` 与 `?token=` 两种方式：优先用 header；客户端不便设置 header 时用 query，注意 query 可能被反向代理 / 网关写进访问日志，反代日志请脱敏或关闭。
 - `data_dir` 里有完整对话和 Agent 配置，按私密数据处理。
 - 仓库不提交任何 token、`config.json`、`data/`、日志。
-
----
-
-## 7. 与 Workbench 的关系
-
-- 本机：Workbench App + daemon 仍是产品主体；本仓库只提供 `phone-gateway`。
-- 远端：本仓库的 `lan-agent` 内嵌 Workbench 核心，但**不启动** Workbench GUI、tasks / todo / calendar / 飞书 / 语音桥等本机模块。
-- PC 通过 Workbench daemon 连远端，仍走原有 `/prompt` 契约；手机走新增的 `/agent/*` 契约。
-- 后续要让 PC 和手机看到**同一批远端会话**，需要 Workbench daemon 侧做代理。所需改动已写成交接文档：
-  [`docs/DAEMON-HANDOFF.md`](docs/DAEMON-HANDOFF.md)。
 
 ---
 
@@ -265,20 +236,20 @@ node bin/phone-gateway.mjs
 - 原生会话列表 / resume
 - 终端启动、信息查询、WebSocket 数据
 - 手动模式审批：`approval` → 手机批准 → 工具执行 → `approval_done` → `done`
-- 控制器旧 `/prompt`：`chat_message` / `chat_finished` 正常
+- 控制器 `/prompt`：`chat_message` / `chat_finished` 正常
 
 已知限制：
 
-- 控制器旧 `/prompt` 和手机 `/agent/*` 目前是两套 worker 表。同一 `session_id` 若 PC、手机同时操作，可能起两个 worker；不要并发操作同一话题，等 daemon 侧做统一代理后再解决。
-- 审批只在手机 API 的 SSE 里推送；控制器旧路径仍用它自己的 `/approval`。
-- 跨机文件路径不共享，手机文件工作区只存在远端本地。
+- 控制器 `/prompt` 和手机 `/agent/*` 目前是两套 worker 表。同一 `session_id` 若两边同时操作，可能起两个 worker；不要并发操作同一话题。
+- 审批只在手机 API 的 SSE 里推送；控制器路径仍用它自己的 `/approval`。
+- 跨机文件路径不共享，手机文件工作区只存在 Hub 本地。
+- 终端功能需要可用的终端运行时；没有配置时仅终端不可用，聊天、话题、文件、审批不受影响。
 
 ---
 
-## 9. 相关文档与上游
+## 9. 相关文档与许可
 
-- Workbench 核心源自 Agent Workbench v4.5.21（commit `d7cdb42`），许可与版权见 [`LICENSE`](LICENSE)（MIT-0，The Agent Workbench Authors）及 [`docs/CORE-PATCHES.md`](docs/CORE-PATCHES.md)。
 - 手机 API / 控制器 API 契约：[`docs/PHONE-API.md`](docs/PHONE-API.md)、[`docs/CONTROLLER-API.md`](docs/CONTROLLER-API.md)
-- Workbench daemon 侧远端集成交接： [`docs/DAEMON-HANDOFF.md`](docs/DAEMON-HANDOFF.md)
 - 测试记录：[`docs/TESTING.md`](docs/TESTING.md)
 - 第三方依赖许可：见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)
+- `lib/` 源自 Agent Workbench v4.5.21（commit `d7cdb42`），版权归 The Agent Workbench Authors；本仓库整体以 MIT-0 许可发布，见 [`LICENSE`](LICENSE)、[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) 与 [`docs/CORE-PATCHES.md`](docs/CORE-PATCHES.md)。

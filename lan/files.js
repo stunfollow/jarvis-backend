@@ -1,5 +1,5 @@
 'use strict';
-// 手机文件工作区：每个话题一个 inbox/outbox，和 phone-gateway 的行为保持一致。
+// 手机文件工作区：每个话题一个 inbox/outbox。
 const fs = require('fs');
 const path = require('path');
 

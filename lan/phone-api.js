@@ -1,6 +1,6 @@
 'use strict';
-// 远端 lan-agent 的手机 Hub API。
-// 路由与手机端 aw-phone-gateway 保持一致，App 不需要区分本机/远端。
+// lan-agent 的手机 Hub API。
+// App 不需要区分本机/远端。
 // 只处理 /agent/*；/prompt、/stop、/approval、/cleanup 等控制器接口仍在 aw-lan-agent 里。
 
 const fs = require('fs');

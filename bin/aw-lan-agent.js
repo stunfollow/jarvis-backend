@@ -14,7 +14,7 @@ const http = require('http');
 const crypto = require('crypto');
 const { spawn, execFileSync } = require('child_process');
 
-// 配置来源优先级:命令行参数 > 脚本同目录 config.json > ~/.myagents/lan-agent-config.json > 默认值
+// 配置来源优先级:命令行参数 > 脚本同目录 config.json > ~/.jarvis-lan/config.json > 默认值
 // 这样 GUI 生成的 "node aw-lan-agent.js --controller ... --token ... --name ... --port ..." 能直接跑
 function parseArgv() {
   const out = {};
@@ -37,7 +37,7 @@ function configPath(cli) {
   if (process.env.AW_LAN_AGENT_CONFIG) return path.resolve(expandHome(process.env.AW_LAN_AGENT_CONFIG));
   const local = path.join(__dirname, 'config.json');
   if (fs.existsSync(local)) return local;
-  return path.join(os.homedir(), '.myagents', 'lan-agent-config.json');
+  return path.join(os.homedir(), '.jarvis-lan', 'config.json');
 }
 function loadConfig() {
   const cli = parseArgv();
@@ -73,7 +73,7 @@ const CONFIG = loadConfig();
 const PORT = Number(CONFIG.listen_port || 8789);
 const BIND = CONFIG.bind || '0.0.0.0';
 
-// Workbench 核心的数据目录：默认 ~/.jarvis-lan，可用 config.data_dir / AW_HOME 覆盖。
+// 核心数据目录：默认 ~/.jarvis-lan，可用 config.data_dir / AW_HOME 覆盖。
 // 必须在 require('../lib/log') 和 core-host 之前设置。
 const DATA_DIR = expandHome(CONFIG.data_dir || process.env.AW_HOME || path.join(os.homedir(), '.jarvis-lan'));
 process.env.AW_HOME = DATA_DIR;
@@ -427,7 +427,7 @@ function spawnWorker({ framework, cwd, initialText, effort, mode, claudeSessionI
     if (decision === 'accept' || decision === 'acceptForSession') {
       return replyControl(requestId, { behavior: 'allow', updatedInput: p.input });
     }
-    return replyControl(requestId, { behavior: 'deny', message: '用户在 WorkBench 里拒绝了这次操作' });
+    return replyControl(requestId, { behavior: 'deny', message: '用户拒绝了这次操作' });
   };
   proc.stdout.on('data', (chunk) => {
     buffer += chunk.toString();
@@ -704,7 +704,7 @@ function spawnCodexAppServer({ framework, cwd, initialText, effort, resumeThread
   // 启动:initialize → (thread/resume | thread/start) → turn/start
   (async () => {
     try {
-      await call('initialize', { clientInfo: { name: 'aw-lan-agent', title: 'Agent Workbench LAN', version: '1.0' }, capabilities: {} });
+      await call('initialize', { clientInfo: { name: 'aw-lan-agent', title: 'JARVIS LAN Agent', version: '1.0' }, capabilities: {} });
       send({ jsonrpc: '2.0', method: 'initialized', params: {} });
       const base = {
         cwd,
@@ -973,7 +973,7 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
-// 读 framework 定义:优先脚本旁边 frameworks/(整个文件夹可放桌面),回退 ~/.myagents/frameworks/
+// 读 framework 定义:优先 data_dir/frameworks/（首次启动从 seed 初始化）
 const _fwCache = new Map();
 function getFramework(name) {
   if (_fwCache.has(name)) return _fwCache.get(name);
@@ -982,7 +982,6 @@ function getFramework(name) {
     path.join(DATA_DIR, 'frameworks', `${name}.json`),
     path.join(__dirname, '..', 'frameworks', `${name}.json`),
     path.join(__dirname, 'frameworks', `${name}.json`),
-    path.join(os.homedir(), '.myagents', 'frameworks', `${name}.json`),
   ];
   for (const p of candidates) {
     try {

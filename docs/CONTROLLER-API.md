@@ -1,10 +1,10 @@
-# 控制器 API（Workbench daemon → lan-agent）
+# 控制器 API（电脑端控制器 → lan-agent）
 
-这是 PC 端 Workbench 仍在使用的旧契约，用来保证远端升级后 PC 连接不中断。
+供电脑端控制器调用 lan-agent 的接口契约。
 手机不走这些接口，手机走 `/agent/*`。
 
 - 鉴权：`Authorization: Bearer <controller_token>`
-- 除注册/心跳外，均由 Workbench daemon 的 LAN Bridge 调用
+- 除注册/心跳外，均由控制器调用
 - `GET /health` 不需要鉴权
 
 ---
@@ -59,7 +59,7 @@
 
 ## `POST /prompt`（SSE）
 
-Workbench daemon 发一轮用户消息：
+控制器发一轮用户消息：
 
 ```json
 {
@@ -77,7 +77,7 @@ Workbench daemon 发一轮用户消息：
 }
 ```
 
-响应 `text/event-stream`，每条 `data:` 是一个 Workbench 事件：
+响应 `text/event-stream`，每条 `data:` 是一个事件：
 
 ```json
 {"kind":"worker_dispatched","actor":"host-a","target":"talk-...","payload":{"framework":"claude-code","remote":true},"ts":"..."}
@@ -141,4 +141,4 @@ Workbench daemon 发一轮用户消息：
 
 - 旧控制器只依赖 `/prompt`、`/stop`、`/approval`、`/cleanup`、`/health`，本仓库全部保留。
 - 新增 `features` / `agents` 只是附加字段，旧控制器忽略即可。
-- 远端 `/prompt` 的 framework 查找顺序包含 `data_dir/frameworks`，首次启动会从 `seed/frameworks` 初始化，不依赖 `~/.myagents`。
+- 远端 `/prompt` 的 framework 查找顺序包含 `data_dir/frameworks`，首次启动会从 `seed/frameworks` 初始化。

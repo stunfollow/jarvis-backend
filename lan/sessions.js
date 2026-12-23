@@ -72,8 +72,7 @@ function mapTalk(t, agent) {
   };
 }
 
-// Workbench 把工具挂在 assistant 消息的 tools 数组里；手机端按 meta.kind=tool 渲染。
-// 与 phone-gateway 保持一致，避免两个后端显示不同。
+// 工具挂在 assistant 消息的 tools 数组里；手机端按 meta.kind=tool 渲染。
 function mapMessages(talk) {
   const out = [];
   const seenToolCards = new Set();

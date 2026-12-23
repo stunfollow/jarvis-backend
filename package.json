@@ -1,7 +1,7 @@
 {
   "name": "jarvis-backend",
   "version": "0.1.0",
-  "description": "JARVIS 手机端后端：本机 phone-gateway + 远端 lan-agent（基于 Workbench v4.5.21 核心）",
+  "description": "JARVIS 手机端后端 Hub：手机 API（/agent/*）、SSE 对话、终端与文件工作区",
   "license": "MIT-0",
   "main": "bin/aw-lan-agent.js",
   "engines": {

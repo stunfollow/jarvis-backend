@@ -1,6 +1,6 @@
 # 手机 Hub API（`/agent/*`）
 
-lan-agent 和本机 phone-gateway 对手机暴露同一套接口。手机 App 不区分本机/远端。
+`aw-lan-agent` 对手机提供以下接口；手机 App 不区分本机 / 远端。
 
 - 基础地址：`http://<host>:<port>`
 - 鉴权：`Authorization: Bearer <phone_token>`；WebSocket 可用 `?token=<phone_token>`
@@ -165,7 +165,7 @@ lan-agent 和本机 phone-gateway 对手机暴露同一套接口。手机 App �
 
 ### WebSocket `GET /agent/conversations/:id/terminal/ws?cols=100&rows=32&token=...`
 
-升级为终端 WebSocket；协议与 Workbench 终端一致。
+升级为终端 WebSocket；二进制帧协议见 `lib/terminal-ws.js`。
 
 ---
 

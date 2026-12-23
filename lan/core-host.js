@@ -1,7 +1,7 @@
 'use strict';
-// 远端 lan-agent 的 Workbench 核心宿主。
-// 复用 Workbench v4.5.21 的 lib：store / actions / supervisor / transcripts / terminal。
-// 不启动 daemon 的 GUI、任务、待办、日历、语音桥等本机产品模块。
+// lan-agent 的核心宿主。
+// 加载 lib：store / actions / supervisor / transcripts / terminal。
+// 不启动 GUI、任务、待办、日历、语音桥等本机产品模块。
 //
 // 注意：AW_HOME 必须在 require('../lib/paths') 之前设置。
 

@@ -2,7 +2,7 @@
 
 日期：2026-11-25
 环境：macOS，Node v22.21，Claude Code 2.1.329
-方式：本机回环（lan-agent 监听 127.0.0.1:3941，控制器指向本机 Workbench daemon 3931 的测试 fork）
+方式：本机回环（lan-agent 监听 127.0.0.1:3941，注册到本机测试控制器 3931）
 测试数据：`/tmp/jarvis-lan-test`（不在仓库内）
 
 > 本轮没有跨真机/跨机器测试；正式上线前需要在 host-a 上按 `docs/TESTING.md` 再跑一遍。
@@ -62,7 +62,7 @@ FILE /tmp/approve-lan-test = true
 - 新会话 `ctrl-1795593253`：收到 `worker_dispatched` → `system/init` →
   `chat_message CTRL-OK` → `chat_finished`
 - 长会话复用同一 worker 正常
-- framework 从 `data_dir/frameworks` 读取成功（不依赖 `~/.myagents`）
+- framework 从 `data_dir/frameworks` 读取成功
 
 ### 7. 控制器手动审批
 
