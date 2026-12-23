@@ -1,0 +1,14 @@
+node_modules/
+.DS_Store
+*.log
+
+# 运行时数据与私密配置，绝不入库
+data/
+phone-files/
+hc-state/
+logs/
+config.json
+config/*.local.json
+*.pid
+.env
+.env.*

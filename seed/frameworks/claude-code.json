@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "claude-code",
+  "worker_binary": {
+    "command": "claude",
+    "resolve_paths": [
+      "/usr/local/bin/claude",
+      "/opt/homebrew/bin/claude",
+      "~/.local/bin/claude",
+      "~/.npm-global/bin/claude"
+    ],
+    "required_env": [
+      "ANTHROPIC_API_KEY"
+    ],
+    "optional_env": [
+      "ANTHROPIC_BASE_URL"
+    ]
+  },
+  "delegation_role": "out_of_process",
+  "agent_context_files": [
+    "CLAUDE.md",
+    ".mcp.json"
+  ],
+  "context_files_relative_to": "agent.cwd",
+  "spawn": {
+    "args": [
+      "-p",
+      "--input-format",
+      "stream-json",
+      "--output-format",
+      "stream-json",
+      "--verbose",
+      "--include-partial-messages",
+      "--permission-mode",
+      "bypassPermissions"
+    ],
+    "env_inject": {
+      "AW_AGENT_NAME": "agents.<id>"
+    },
+    "session_flag": "--continue",
+    "reset_flag": "--session-id"
+  },
+  "session_cache_strategy": "per_cwd",
+  "idle_timeout_ms": 86400000,
+  "heartbeat_command": "claude agents --json --cwd ${AW_CWD}",
+  "cancellation_mode": "graceful_shutdown",
+  "cancellation": {
+    "primary": "stdio_signal",
+    "fallback": "kill_process",
+    "graceful_timeout_ms": 5000,
+    "hard_timeout_ms": 10000
+  }
+}

@@ -1,0 +1,53 @@
+{
+  "schema_version": 1,
+  "name": "codex",
+  "worker": "codex-appserver",
+  "worker_binary": {
+    "command": "codex",
+    "resolve_paths": [
+      "/Applications/Codex.app/Contents/MacOS/codex",
+      "/usr/local/bin/codex",
+      "/opt/homebrew/bin/codex",
+      "~/.local/bin/codex",
+      "~/.codex/plugins/.plugin-appserver/codex"
+    ],
+    "required_env": [],
+    "optional_env": [
+      "CODEX_HOME",
+      "OPENAI_API_KEY"
+    ]
+  },
+  "delegation_role": "persistent",
+  "agent_context_files": [
+    "AGENTS.md"
+  ],
+  "context_files_relative_to": "agent.cwd",
+  "spawn": {
+    "args": [
+      "exec",
+      "-c", "analytics_enabled=false",
+      "--cd",
+      "${AW_CWD}",
+      "--json",
+      "--skip-git-repo-check",
+      "--sandbox",
+      "workspace-write",
+      "-"
+    ],
+    "stdin": "${AW_MESSAGE}",
+    "env_inject": {
+      "AW_CWD": "agents.<id>.cwd",
+      "AW_MESSAGE": "session.messages[-1].content",
+      "AW_SESSION_ID": "session.id"
+    },
+    "session_resume_command": "codex exec resume ${AW_SESSION_ID} --cd ${AW_CWD} --json -"
+  },
+  "session_cache_strategy": "per_cwd",
+  "cancellation_mode": "kill_process",
+  "cancellation": {
+    "primary": "kill_process",
+    "fallback": "kill_process",
+    "graceful_timeout_ms": 0,
+    "hard_timeout_ms": 5000
+  }
+}

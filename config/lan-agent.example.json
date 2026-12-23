@@ -1,0 +1,17 @@
+{
+  "listen_port": 7791,
+  "bind": "0.0.0.0",
+  "data_dir": "~/.jarvis-lan",
+  "controller_url": "http://100.x.x.x:7778",
+  "controller_token": "<与 Workbench daemon 的 LAN token 一致>",
+  "this_host_id": "host-a",
+  "display_name": "host-a",
+  "advertise_url": "http://100.x.x.x:7791",
+  "pairing_code": "",
+  "phone_token": "<手机 App 的 Hub Token，独立设置>",
+  "phone_home": "~/.jarvis-lan/phone-files",
+  "default_agent_id": "host-a.Jarvis",
+  "idle_timeout_ms": 1800000,
+  "daily_cleanup_hour": 5,
+  "daily_cleanup_minute": 0
+}
