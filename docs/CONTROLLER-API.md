@@ -1,15 +1,15 @@
-# 控制器 API（电脑端控制器 → lan-agent）
+# Controller API (desktop controller → lan-agent)
 
-供电脑端控制器调用 lan-agent 的接口契约。
-手机不走这些接口，手机走 `/agent/*`。
+Interface contract for the desktop controller to call lan-agent.
+The phone does not use these endpoints; the phone uses `/agent/*`.
 
-- 鉴权：`Authorization: Bearer <controller_token>`
-- 除注册/心跳外，均由控制器调用
-- `GET /health` 不需要鉴权
+- Authentication: `Authorization: Bearer <controller_token>`
+- Except for registration/heartbeat, all are called by the controller
+- `GET /health` requires no authentication
 
 ---
 
-## 注册与心跳（lan-agent → daemon）
+## Registration and heartbeat (lan-agent → daemon)
 
 ### `POST <controller_url>/api/lan/register`
 
@@ -38,7 +38,7 @@
 }
 ```
 
-启动时注册；失败会继续运行，控制器稍后上线也能重试。
+Registers on startup; if it fails, the service keeps running and retries once the controller comes online later.
 
 ### `POST <controller_url>/api/lan/heartbeat`
 
@@ -49,23 +49,23 @@
 }
 ```
 
-每 10 秒一次；控制器超过 30 秒没收到会标记离线。
+Sent every 10 seconds; the controller marks the agent offline if it has not been received for over 30 seconds.
 
-`features` / `agents` 是 v4.5.21 之后的新字段：
-- 老控制器会忽略它们，现有 PC 连接不受影响。
-- 新控制器据此判断远端是否支持新的 `/agent/*`、会话代理、终端 WS、审批。
+`features` / `agents` are new fields added after v4.5.21:
+- Old controllers ignore them; existing PC connections are unaffected.
+- New controllers use them to determine whether the remote supports the new `/agent/*`, session proxy, terminal WS, and approvals.
 
 ---
 
-## `POST /prompt`（SSE）
+## `POST /prompt` (SSE)
 
-控制器发一轮用户消息：
+The controller sends one round of user messages:
 
 ```json
 {
   "session_id": "talk-...",
   "agent_id": "host-a",
-  "text": "你好",
+  "text": "Hello",
   "effort": "medium",
   "mode": "auto",
   "kind": "chat",
@@ -77,7 +77,7 @@
 }
 ```
 
-响应 `text/event-stream`，每条 `data:` 是一个事件：
+Responds with `text/event-stream`; each `data:` is an event:
 
 ```json
 {"kind":"worker_dispatched","actor":"host-a","target":"talk-...","payload":{"framework":"claude-code","remote":true},"ts":"..."}
@@ -86,7 +86,7 @@
 {"kind":"remote_error","actor":"host-a","target":"talk-...","payload":{"message":"..."},"ts":"..."}
 ```
 
-同一 `session_id` 的后续 `/prompt` 会复用常驻 worker（Claude stdin，Codex 用 resume）。
+Subsequent `/prompt` calls for the same `session_id` reuse the persistent worker (Claude stdin, Codex uses resume).
 
 ---
 
@@ -96,25 +96,25 @@
 { "session_id": "talk-..." }
 ```
 
-杀掉该会话在远端的 worker，返回 `{ "ok": true, "stopped": true }`。
-控制器切终端前会先调用它，避免同一个原生会话被聊天 worker 和终端同时占用。
+Kills the remote worker for that session; returns `{ "ok": true, "stopped": true }`.
+The controller calls it before switching to terminal mode, to avoid the same native session being held by both the chat worker and the terminal at once.
 
 ## `POST /approval`
 
 ```json
 {
   "session_id": "talk-...",
-  "request_id": "控制请求 id",
+  "request_id": "control request id",
   "decision": "accept"
 }
 ```
 
-`decision` 取 `accept` / `decline` / `cancel`（后两者都按拒绝处理）。
-返回 `{ "ok": true, "decision": "accept" }`；会话不在运行返回 404。
+`decision` is one of `accept` / `decline` / `cancel` (the latter two are both treated as decline).
+Returns `{ "ok": true, "decision": "accept" }`; returns 404 if the session is not running.
 
 ## `POST /cleanup`
 
-结束本机所有空闲/活跃 worker，返回 worker 数量。控制器维护时使用。
+Ends all idle/active workers on this machine and returns the worker count. Used by the controller for maintenance.
 
 ## `GET /health`
 
@@ -137,8 +137,8 @@
 
 ---
 
-## 兼容性
+## Compatibility
 
-- 旧控制器只依赖 `/prompt`、`/stop`、`/approval`、`/cleanup`、`/health`，本仓库全部保留。
-- 新增 `features` / `agents` 只是附加字段，旧控制器忽略即可。
-- 远端 `/prompt` 的 framework 查找顺序包含 `data_dir/frameworks`，首次启动会从 `seed/frameworks` 初始化。
+- Old controllers rely only on `/prompt`, `/stop`, `/approval`, `/cleanup`, and `/health`; this repository keeps all of them.
+- The new `features` / `agents` are just additional fields; old controllers can ignore them.
+- The framework lookup order for remote `/prompt` includes `data_dir/frameworks`, initialized from `seed/frameworks` on first start.

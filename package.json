@@ -9,8 +9,7 @@
   },
   "scripts": {
     "start:lan": "node bin/aw-lan-agent.js",
-    "start:gateway": "node bin/phone-gateway.mjs",
-    "check": "node --check bin/aw-lan-agent.js && node --check bin/phone-gateway.mjs && node --check lan/phone-api.js && node --check lan/core-host.js && node --check lan/sessions.js && node --check lan/files.js"
+    "check": "node --check bin/aw-lan-agent.js && node --check lan/phone-api.js && node --check lan/core-host.js && node --check lan/sessions.js && node --check lan/files.js"
   },
   "dependencies": {
     "turndown": "^7.2.4",

@@ -1,11 +1,11 @@
 {
   "listen_port": 3933,
   "bind": "127.0.0.1",
-  "advertise_url": "http://<本机 Tailscale IP>:3933",
+  "advertise_url": "http://<this machine's Tailscale IP>:3933",
   "this_host_id": "my-pc",
   "display_name": "my-pc",
   "data_dir": "~/.jarvis-local",
   "phone_home": "~/.jarvis-local/phone-files",
   "default_agent_id": "jarvis",
-  "phone_token": "<生成一个 64 位 hex>"
+  "phone_token": "<generate a 64-character hex string>"
 }
