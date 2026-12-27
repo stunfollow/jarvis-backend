@@ -154,6 +154,14 @@ function createPhoneApi({ core, config, log }) {
   }
 
   const wss = new WebSocketServer({ noServer: true });
+  // 发送幂等账本：会话|clientMsgId → { state: running|done|failed }，防止失败重试重复落库/重复执行
+  const sendLedger = new Map();
+  const SSE_HEADERS = {
+    'content-type': 'text/event-stream; charset=utf-8',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  };
 
   async function handle(req, res, url) {
     const pathname = url.pathname;
@@ -426,12 +434,61 @@ function createPhoneApi({ core, config, log }) {
       text = `手机端文件工作区：${inbox.map((f) => f.name).join('、')} 在 ${dir}，需要时直接读；要给手机发文件就写到 ${path.join(files.wsRoot(phoneHome, id), 'outbox')}。\n\n${text}`;
     }
 
-    res.writeHead(200, {
-      'content-type': 'text/event-stream; charset=utf-8',
-      'cache-control': 'no-cache, no-transform',
-      connection: 'keep-alive',
-      'x-accel-buffering': 'no',
-    });
+    const clientMsgId = String(body.clientMsgId || '').trim().slice(0, 120);
+    const ledgerKey = clientMsgId ? `${id}|${clientMsgId}` : '';
+    const supervisorBusy = () => {
+      try {
+        const cur = core.supervisor.get(id);
+        return !!(cur && cur.worker && typeof cur.worker.isBusy === 'function' && cur.worker.isBusy());
+      } catch { return false; }
+    };
+    const replyDone = () => {
+      res.writeHead(200, SSE_HEADERS);
+      res.write('event: done\ndata: {}\n\n');
+      res.end();
+    };
+    const talkCompletedAfterLastUser = () => {
+      try {
+        const cur = core.store.loadTalkSession(id);
+        const msgs = (cur && Array.isArray(cur.messages)) ? cur.messages : [];
+        let lastUserIdx = -1;
+        for (let i = msgs.length - 1; i >= 0; i--) {
+          if (msgs[i].role === 'user') { lastUserIdx = i; break; }
+        }
+        if (lastUserIdx < 0) return false;
+        for (let i = lastUserIdx + 1; i < msgs.length; i++) {
+          if (msgs[i].role === 'assistant' && String(msgs[i].content || '').trim().length > 0) return true;
+        }
+        return false;
+      } catch { return false; }
+    };
+    let skipSend = false;
+    let retryFailed = false;
+    if (ledgerKey) {
+      const led = sendLedger.get(ledgerKey);
+      if (led && led.state === 'done') {
+        // 这条消息已经成功跑完：直接回 done，不再触发第二次执行
+        replyDone();
+        return;
+      }
+      if (led && led.state === 'running') {
+        if (supervisorBusy()) {
+          // 原请求还在跑：不重复发送，只订阅事件等它收尾
+          skipSend = true;
+        } else if (talkCompletedAfterLastUser()) {
+          sendLedger.set(ledgerKey, { state: 'done' });
+          replyDone();
+          return;
+        } else {
+          // 原请求已结束但没产出回答：按失败重试处理
+          retryFailed = true;
+        }
+      } else if (led && led.state === 'failed') {
+        retryFailed = true;
+      }
+    }
+
+    res.writeHead(200, SSE_HEADERS);
     const sendEv = (event, data) => {
       if (res.writableEnded) return;
       res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
@@ -455,6 +512,17 @@ function createPhoneApi({ core, config, log }) {
       finished = true;
       if (timer) clearTimeout(timer);
       unsubscribe();
+      if (ledgerKey) {
+        const ent = sendLedger.get(ledgerKey);
+        if (ent && ent.state === 'running') {
+          if (errText) {
+            // 等待回复超时但 worker 还在跑：保持 running，下次重试只订阅不重发
+            if (!supervisorBusy()) ent.state = 'failed';
+          } else {
+            ent.state = 'done';
+          }
+        }
+      }
       if (errText) sendEv('error', { message: errText });
       else sendEv('done', {});
       if (!res.writableEnded) res.end();
@@ -525,8 +593,22 @@ function createPhoneApi({ core, config, log }) {
 
     const mode = String(normalizeMode(body, talk));
     const effort = String(body.effort || talk.effort || 'medium');
+    if (ledgerKey && !skipSend) {
+      sendLedger.set(ledgerKey, { state: 'running' });
+      if (sendLedger.size > 300) {
+        const first = sendLedger.keys().next().value;
+        if (first !== undefined && first !== ledgerKey) sendLedger.delete(first);
+      }
+    }
     try {
-      await core.supervisor.send(id, text, 'ronnie', effort, mode);
+      if (skipSend) {
+        // 已到达且还在跑：不重复触发一轮，订阅后会收到它的收尾事件
+      } else if (retryFailed) {
+        // 失败重试：复用会话里已有的那条用户消息，不再追加重复 prompt
+        await core.supervisor.send(id, text, 'ronnie', effort, mode, { skipUserMessage: true });
+      } else {
+        await core.supervisor.send(id, text, 'ronnie', effort, mode);
+      }
     } catch (e) {
       finish(`发送失败：${e.message}`);
     }
